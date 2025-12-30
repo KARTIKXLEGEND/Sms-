@@ -1,0 +1,32 @@
+# Example: Redis-based simple rate limiter (per phone number)
+# Requirements: redis-py
+import time
+import redis
+
+r = redis.Redis()  # configure host/port as needed
+
+def allowed_to_send(phone, max_msgs=3, window_seconds=60):
+    """
+    Allow up to max_msgs per window_seconds for each phone number.
+    Returns True if allowed, False if rate-limited.
+    """
+    key = f"sms_rate:{phone}"
+    now = int(time.time())
+    # use a sorted set of timestamps for sliding window
+    r.zremrangebyscore(key, 0, now - window_seconds)  # remove old entries
+    count = r.zcard(key)
+    if count >= max_msgs:
+        return False
+    # add this attempt
+    r.zadd(key, {str(now): now})
+    r.expire(key, window_seconds + 5)
+    return True
+
+# Usage:
+phone = "+15551234567"
+if allowed_to_send(phone):
+    # proceed to send (via Twilio/Vonage/etc.) to a consenting destination
+    pass
+else:
+    # block or queue the message, notify operator
+    pass
